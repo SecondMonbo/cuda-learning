@@ -1,0 +1,10 @@
+{
+  "mode": "ppm",
+  "output_ppm": "nike_render.ppm",
+  "splat_file": "../data/nike.splat",
+  "camera": {
+    "auto": true,
+    "width": 640,
+    "height": 427
+  }
+}

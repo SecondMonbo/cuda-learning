@@ -1,0 +1,210 @@
+@startuml
+title CUDA 3DGS Renderer Class Diagram
+skinparam classAttributeIconSize 0
+hide empty methods
+
+package "Scene and math data" {
+    class Vec2 <<struct>> {
+        +x: float
+        +y: float
+    }
+
+    class Vec3 <<struct>> {
+        +x: float
+        +y: float
+        +z: float
+    }
+
+    class Vec4 <<struct>> {
+        +w: float
+        +x: float
+        +y: float
+        +z: float
+    }
+
+    class Gaussian <<struct>> {
+        +position: Vec3
+        +scale: Vec3
+        +quat: Vec4
+        +opacity: float
+        +color: Vec3
+        +has_sh_rest: bool
+        +sh_rest[15]: Vec3
+    }
+
+    class Camera <<struct>> {
+        +width: uint32
+        +height: uint32
+        +fx: float
+        +fy: float
+        +cx: float
+        +cy: float
+        +viewmat[16]: float
+        +background: Vec3
+    }
+
+    class Projected <<struct>> {
+        +mean: Vec2
+        +depth: float
+        +radius_x: float
+        +radius_y: float
+        +color: Vec3
+        +conic_x: float
+        +conic_y: float
+        +conic_z: float
+        +opacity: float
+    }
+
+    class TileRange <<struct>> {
+        +begin: int
+        +end: int
+    }
+}
+
+package "Configuration and presentation data" {
+    class JsonValue <<struct>> {
+        +type: Type
+        +bool_val: bool
+        +num_val: double
+        +str_val: string
+        +arr_val: vector<JsonValue>
+        +obj_val: map<string, JsonValue>
+        +find(key): const JsonValue*
+    }
+
+    class RenderConfig <<struct>> {
+        +mode: string
+        +output_ppm: string
+        +gaussians: vector<Gaussian>
+        +camera: Camera
+        +orbit_target[3]: float
+    }
+
+    class FrameTimings <<struct>> {
+        +projection_ms: float
+        +preparation_ms: float
+        +rasterize_ms: float
+        +gpu_ms: float
+    }
+
+    class ViewerInit <<struct>> {
+        +width: uint32
+        +height: uint32
+        +viewmat[16]: float
+        +target[3]: float
+        +title: string
+        +screenshot_path: string
+    }
+
+    class RenderRgbCallback <<alias>>
+}
+
+class RenderPipeline {
+    +RenderPipeline(gaussians)
+    +render(camera, timings)
+    +image(): vector<Vec3>
+    +gaussian_count(): int
+    -build_tile_lists(camera)
+    -d_gaussians_: Gaussian*
+    -d_projected_: Projected*
+    -d_render_: Vec3*
+    -d_tile_counts_: uint64*
+    -d_tile_ends_: uint64*
+    -d_tile_ranges_: TileRange*
+    -d_keys_: uint64*
+    -d_sorted_keys_: uint64*
+    -d_ids_: int*
+    -d_sorted_ids_: int*
+    -d_scan_storage_: void*
+    -d_sort_storage_: void*
+    -image_: vector<Vec3>
+}
+
+package "File level APIs and CUDA modules" {
+    class ProgramEntry <<module>> {
+        +main(argc, argv)
+    }
+
+    class SceneConfigAPI <<module>> {
+        +load_render_config(path): RenderConfig
+        +default_render_config(): RenderConfig
+    }
+
+    class SceneDataAPI <<module>> {
+        +load_splat_file(path, gaussians): bool
+        +load_camera_from_file(...)
+        +make_auto_camera(...): Camera
+    }
+
+    class KernelLaunchAPI <<module>> {
+        +launch_projection(...)
+        +launch_count_tiles(...)
+        +launch_emit_tiles(...)
+        +launch_find_tile_ranges(...)
+        +launch_rasterize(...)
+    }
+
+    class CUBHelpers <<module>> {
+        +scan_tile_counts(...)
+        +sort_tile_pairs(...)
+    }
+
+    class ImageIO <<module>> {
+        +write_ppm(path, image, width, height): bool
+    }
+
+    class ViewerAPI <<module>> {
+        +run_realtime_viewer(init, callback)
+    }
+
+    class CudaCheck <<macro>> {
+        +CHECK_CUDA(expr)
+    }
+}
+
+RenderConfig *-- Camera
+RenderConfig "1" *-- "0..*" Gaussian
+Gaussian *-- "3" Vec3 : position scale color
+Gaussian *-- Vec4 : quaternion
+Gaussian "1" *-- "15" Vec3 : sh_rest
+Camera *-- Vec3 : background
+Projected *-- Vec2 : mean
+Projected *-- Vec3 : color
+JsonValue *-- "0..*" JsonValue : nested values
+
+RenderPipeline *-- "0..*" Projected : device projections
+RenderPipeline *-- "0..*" TileRange : tile ranges
+RenderPipeline *-- "0..*" Vec3 : host image
+RenderPipeline ..> Gaussian : uploads scene
+RenderPipeline ..> Camera : render input
+RenderPipeline ..> FrameTimings : optional output
+RenderPipeline ..> KernelLaunchAPI : launches GPU work
+RenderPipeline ..> CUBHelpers : scans and sorts
+RenderPipeline ..> CudaCheck
+KernelLaunchAPI ..> Camera
+KernelLaunchAPI ..> Gaussian
+KernelLaunchAPI ..> Projected
+KernelLaunchAPI ..> TileRange
+KernelLaunchAPI ..> CudaCheck
+
+ProgramEntry ..> SceneConfigAPI : loads configuration
+ProgramEntry ..> RenderPipeline : creates and renders
+ProgramEntry ..> ImageIO : PPM mode
+ProgramEntry ..> ViewerAPI : viewer mode
+SceneConfigAPI ..> JsonValue : parses JSON
+SceneConfigAPI ..> SceneDataAPI : loads scene and camera
+SceneConfigAPI ..> RenderConfig : creates result
+ViewerAPI ..> ViewerInit
+ViewerAPI ..> RenderRgbCallback
+ImageIO ..> Vec3
+
+note right of ProgramEntry
+  Module nodes represent file-level functions or APIs,
+  not object instances. Core C++ data types are structs.
+end note
+
+note bottom of CudaCheck
+  CHECK_CUDA is a macro from include/cuda_check.h,
+  not a C++ class.
+end note
+@enduml
