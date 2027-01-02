@@ -63,6 +63,48 @@ private:
         }
     }
 
+    uint32_t parse_hex4()
+    {
+        uint32_t value = 0;
+        for(int i = 0; i < 4; ++i)
+        {
+            const char c = get();
+            int digit = -1;
+            if(c >= '0' && c <= '9') digit = c - '0';
+            else if(c >= 'a' && c <= 'f') digit = c - 'a' + 10;
+            else if(c >= 'A' && c <= 'F') digit = c - 'A' + 10;
+            if(digit < 0) throw std::runtime_error("JSON syntax error: invalid Unicode escape");
+            value = (value << 4) | static_cast<uint32_t>(digit);
+        }
+        return value;
+    }
+
+    static void append_utf8(std::string &out, uint32_t codepoint)
+    {
+        if(codepoint <= 0x7f)
+        {
+            out.push_back(static_cast<char>(codepoint));
+        }
+        else if(codepoint <= 0x7ff)
+        {
+            out.push_back(static_cast<char>(0xc0 | (codepoint >> 6)));
+            out.push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+        }
+        else if(codepoint <= 0xffff)
+        {
+            out.push_back(static_cast<char>(0xe0 | (codepoint >> 12)));
+            out.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3f)));
+            out.push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+        }
+        else
+        {
+            out.push_back(static_cast<char>(0xf0 | (codepoint >> 18)));
+            out.push_back(static_cast<char>(0x80 | ((codepoint >> 12) & 0x3f)));
+            out.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3f)));
+            out.push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+        }
+    }
+
     JsonValue parse_value()
     {
         skip_ws();
@@ -125,11 +167,32 @@ private:
                 case 'n': out.push_back('\n'); break;
                 case 'r': out.push_back('\r'); break;
                 case 't': out.push_back('\t'); break;
-                default: out.push_back(esc); break;
+                case 'u':
+                {
+                    uint32_t codepoint = parse_hex4();
+                    if(codepoint >= 0xd800 && codepoint <= 0xdbff)
+                    {
+                        if(get() != '\\' || get() != 'u')
+                            throw std::runtime_error("JSON syntax error: missing low surrogate");
+                        const uint32_t low = parse_hex4();
+                        if(low < 0xdc00 || low > 0xdfff)
+                            throw std::runtime_error("JSON syntax error: invalid low surrogate");
+                        codepoint = 0x10000 + ((codepoint - 0xd800) << 10) + (low - 0xdc00);
+                    }
+                    else if(codepoint >= 0xdc00 && codepoint <= 0xdfff)
+                    {
+                        throw std::runtime_error("JSON syntax error: unexpected low surrogate");
+                    }
+                    append_utf8(out, codepoint);
+                    break;
+                }
+                default: throw std::runtime_error("JSON syntax error: invalid string escape");
                 }
             }
             else
             {
+                if(static_cast<unsigned char>(c) < 0x20)
+                    throw std::runtime_error("JSON syntax error: unescaped control character in string");
                 out.push_back(c);
             }
         }

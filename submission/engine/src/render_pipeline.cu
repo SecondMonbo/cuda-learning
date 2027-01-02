@@ -51,7 +51,7 @@ int checked_gaussian_count(const std::vector<Gaussian> &gaussians)
 
 struct FrameEvents
 {
-    cudaEvent_t events[4]{};
+    cudaEvent_t events[5]{};
 
     ~FrameEvents()
     {
@@ -227,5 +227,10 @@ void RenderPipeline::render(const Camera &camera, FrameTimings *timings)
     if(timings) timer.record(3);
     CHECK_CUDA(cudaMemcpy(image_.data(), d_render_, pixel_count * sizeof(Vec3), cudaMemcpyDeviceToHost));
     if(timings)
-        *timings = {timer.elapsed(0, 1), timer.elapsed(1, 2), timer.elapsed(2, 3), timer.elapsed(0, 3)};
+    {
+        timer.record(4);
+        CHECK_CUDA(cudaEventSynchronize(timer.events[4]));
+        *timings = {timer.elapsed(0, 1), timer.elapsed(1, 2),
+                    timer.elapsed(2, 3), timer.elapsed(0, 4)};
+    }
 }

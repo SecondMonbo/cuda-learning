@@ -107,6 +107,28 @@ void test_render_config(const std::string &path)
     require(!config.gaussians.empty(), "The sample scene config did not load its scene data.");
 }
 
+void test_auto_camera_with_coincident_gaussians()
+{
+    std::vector<Gaussian> gaussians(2);
+    for(Gaussian &gaussian : gaussians)
+    {
+        gaussian.position = Vec3(1.0f, -2.0f, 3.0f);
+        gaussian.scale = Vec3(0.1f, 0.1f, 0.1f);
+    }
+
+    const Camera small_camera = make_auto_camera(gaussians, Vec3(), 640, 427);
+    const float small_depth = -gaussians[0].position.z + small_camera.viewmat[11];
+    require(small_depth > 0.2f,
+    "Auto camera placed coincident Gaussians behind the near plane.");
+
+    for(Gaussian &gaussian : gaussians)
+        gaussian.scale = Vec3(1.0f, 1.0f, 1.0f);
+    const Camera large_camera = make_auto_camera(gaussians, Vec3(), 640, 427);
+    const float large_depth = -gaussians[0].position.z + large_camera.viewmat[11];
+    require(large_depth > small_depth,
+    "Auto camera did not account for Gaussian scale when framing the scene.");
+}
+
 void test_json_parser()
 {
     const JsonValue root = parse_json_string(
@@ -116,6 +138,24 @@ void test_json_parser()
             "A JSON string field was decoded incorrectly.");
     require(root.find("enabled") && root.find("enabled")->bool_val,
             "A JSON boolean field was decoded incorrectly.");
+
+    const JsonValue escaped = parse_json_string(
+        R"({"value":"quote: \" slash: \/ backslash: \\ snowman: \u2603 face: \uD83D\uDE00"})");
+    require(escaped.find("value") &&
+                escaped.find("value")->str_val ==
+                    "quote: \" slash: / backslash: \\ snowman: \xe2\x98\x83 face: \xf0\x9f\x98\x80",
+            "JSON escaped characters or Unicode surrogate pairs were decoded incorrectly.");
+
+    bool rejected_invalid_escape = false;
+    try
+    {
+        parse_json_string(R"("\q")");
+    }
+    catch(const std::runtime_error &)
+    {
+        rejected_invalid_escape = true;
+    }
+    require(rejected_invalid_escape, "An invalid JSON string escape was accepted.");
 
     bool rejected_fractional_dimension = false;
     try
@@ -149,6 +189,7 @@ int main(int argc, char **argv)
     {
         test_splat_loader();
         test_json_parser();
+        test_auto_camera_with_coincident_gaussians();
         if(argc > 1) test_external_splat(argv[1]);
         if(argc > 2) test_render_config(argv[2]);
         std::cout << "Scene I/O tests passed.\n";

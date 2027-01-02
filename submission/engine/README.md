@@ -53,6 +53,17 @@ Use the interactive viewer or benchmark mode:
 .\build\Release\simple_renderer.exe --config .\config.json --benchmark
 ```
 
+Benchmark totals include the final device-to-host image copy; projection,
+preparation, and rasterization are reported separately.
+
+The checked-in [Nike sample render](./test-results/nike_render_rtx4080super.ppm)
+was generated with CUDA Toolkit 12.8 on an NVIDIA GeForce RTX 4080 SUPER using:
+
+```bash
+./build/simple_renderer --config ./scenes/nike.json --ppm \
+  --out ./test-results/nike_render_rtx4080super.ppm
+```
+
 To render a `.splat` file, set `splat_file` in a JSON config to its path. Relative
 scene paths are resolved relative to that JSON file. This submission includes
 `data/nike.splat` and a ready-to-run config at `scenes/nike.json`:

@@ -132,13 +132,13 @@ int main(int argc, char **argv)
                 projection.push_back(timing.projection_ms);
                 preparation.push_back(timing.preparation_ms);
                 rasterize.push_back(timing.rasterize_ms);
-                total.push_back(timing.gpu_ms);
+                total.push_back(timing.pipeline_ms);
             }
             const auto median = [](std::vector<float> samples) {
                 std::sort(samples.begin(), samples.end());
                 return (samples[14] + samples[15]) * 0.5f;
             };
-            std::cout << "Median GPU ms (30 frames): projection=" << median(projection)
+            std::cout << "Median pipeline ms (30 frames): projection=" << median(projection)
                       << " preparation=" << median(preparation)
                       << " rasterize=" << median(rasterize) << " total=" << median(total) << '\n';
         }

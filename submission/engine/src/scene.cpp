@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <stdexcept>
 
@@ -190,11 +191,12 @@ bool load_splat_file(const std::string &path, std::vector<Gaussian> &gaussians)
     for(std::size_t i = 0; i < count; ++i)
     {
         const uint8_t *rec = buf.data() + i * kSplatStride;
-        const float *f     = reinterpret_cast<const float *>(rec);
+        float values[6];
+        std::memcpy(values, rec, sizeof(values));
 
         Gaussian &g = gaussians[i];
-        g.position  = Vec3(f[0], f[1], f[2]);
-        g.scale     = Vec3(f[3], f[4], f[5]);
+        g.position  = Vec3(values[0], values[1], values[2]);
+        g.scale     = Vec3(values[3], values[4], values[5]);
 
         const float r = static_cast<float>(rec[24]) / 255.0f;
         const float gr = static_cast<float>(rec[25]) / 255.0f;
@@ -268,8 +270,13 @@ Camera make_auto_camera(const std::vector<Gaussian> &gaussians, const Vec3 &back
         for(std::size_t i = 0; i < gaussians.size(); ++i)
         {
             const Vec3 &p = gaussians[i].position;
-            lo_x = (std::min)(lo_x, p.x); lo_y = (std::min)(lo_y, p.y); lo_z = (std::min)(lo_z, p.z);
-            hi_x = (std::max)(hi_x, p.x); hi_y = (std::max)(hi_y, p.y); hi_z = (std::max)(hi_z, p.z);
+            const Vec3 &scale = gaussians[i].scale;
+            const float extent = 3.5f * (std::max)((std::max)(std::fabs(scale.x), std::fabs(scale.y)),
+                                                   std::fabs(scale.z));
+            if(!std::isfinite(extent))
+                throw std::runtime_error("Cannot frame a scene with non-finite Gaussian scale.");
+            lo_x = (std::min)(lo_x, p.x - extent); lo_y = (std::min)(lo_y, p.y - extent); lo_z = (std::min)(lo_z, p.z - extent);
+            hi_x = (std::max)(hi_x, p.x + extent); hi_y = (std::max)(hi_y, p.y + extent); hi_z = (std::max)(hi_z, p.z + extent);
         }
         const Vec3 center((lo_x + hi_x) * 0.5f, (lo_y + hi_y) * 0.5f, (lo_z + hi_z) * 0.5f);
         const float half_x   = (hi_x - lo_x) * 0.5f;
@@ -277,7 +284,8 @@ Camera make_auto_camera(const std::vector<Gaussian> &gaussians, const Vec3 &back
         const float half_z   = (hi_z - lo_z) * 0.5f;
         const float tan_h    = 0.5f * static_cast<float>(camera.width) / camera.fx;
         const float tan_v    = 0.5f * static_cast<float>(camera.height) / camera.fy;
-        const float distance = ((std::max)(half_x / tan_h, half_y / tan_v) + 0.5f * half_z) * 1.05f;
+        const float distance = (std::max)(0.5f,
+            (std::max)(half_z + half_x / tan_h, half_z + half_y / tan_v)) * 1.05f;
 
         const Vec3 position(center.x, center.y, center.z + distance);
         camera.viewmat[0]  = -1.0f; camera.viewmat[1]  = 0.0f; camera.viewmat[2]  =  0.0f; camera.viewmat[3]  =  position.x;

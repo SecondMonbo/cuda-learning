@@ -10,7 +10,7 @@ struct FrameTimings
     float projection_ms = 0.0f;
     float preparation_ms = 0.0f;
     float rasterize_ms = 0.0f;
-    float gpu_ms = 0.0f;
+    float pipeline_ms = 0.0f;
 };
 
 class RenderPipeline

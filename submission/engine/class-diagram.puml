@@ -84,7 +84,7 @@ package "Configuration and presentation data" {
         +projection_ms: float
         +preparation_ms: float
         +rasterize_ms: float
-        +gpu_ms: float
+        +pipeline_ms: float
     }
 
     class ViewerInit <<struct>> {
